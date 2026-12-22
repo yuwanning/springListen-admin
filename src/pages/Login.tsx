@@ -48,7 +48,7 @@ export default function Login() {
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
           <BookOutlined style={{ fontSize: 40, color: '#E85D2A', marginBottom: 12 }} />
           <Title level={3} style={{ margin: 0, color: '#A84912' }}>
-            春听管理平台
+            moke
           </Title>
           <Text style={{ color: '#8B5A16' }}>教师端 · 手机号登录</Text>
         </div>
