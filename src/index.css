@@ -15,3 +15,12 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
+/* AC-R3：窄屏下把条件查询区的输入框与「查询」按钮触摸目标提升到 44px */
+@media (max-width: 768px) {
+  .condition-query-bar .ant-input-affix-wrapper,
+  .condition-query-bar .ant-btn {
+    min-height: 44px;
+    align-items: center;
+  }
+}

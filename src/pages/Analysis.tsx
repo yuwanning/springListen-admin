@@ -42,6 +42,9 @@ echarts.use([
   CanvasRenderer,
 ]);
 
+// 模块级常量：避免在渲染期调用不纯函数 Date.now()（react-hooks/purity）
+const TODAY_DAY = Math.floor(Date.now() / 86400000);
+
 export default function Analysis() {
   const [loading, setLoading] = useState(true);
   const [timeRange, setTimeRange] = useState<'week' | 'month'>('week');
@@ -219,10 +222,9 @@ export default function Analysis() {
   };
 
   // 预警学生
-  const atRiskStudents = students.filter((s) => {
-    const today = Math.floor(Date.now() / 86400000);
-    return today - s.lastDictationDay >= 2;
-  });
+  const atRiskStudents = students.filter(
+    (s) => TODAY_DAY - s.lastDictationDay >= 2
+  );
 
   return (
     <div>

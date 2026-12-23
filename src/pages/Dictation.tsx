@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Table,
   Tag,
   Card,
-  Input,
   Select,
   Space,
   Progress,
@@ -15,19 +14,20 @@ import {
   message,
 } from 'antd';
 import {
-  SearchOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
   FilterOutlined,
 } from '@ant-design/icons';
 import { getDictationRecords } from '../api/auth';
 import type { DictationRecord } from '../api/types';
+import ConditionSearchBar from '../components/ConditionSearchBar';
+import { useConditionQuery } from '../hooks/useConditionQuery';
 import dayjs from 'dayjs';
 
 export default function Dictation() {
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<DictationRecord[]>([]);
-  const [search, setSearch] = useState('');
+  const query = useConditionQuery({ pageSize: 10 });
   const [scopeFilter, setScopeFilter] = useState<string>('all');
   const [accuracyFilter, setAccuracyFilter] = useState<string>('all');
 
@@ -45,14 +45,23 @@ export default function Dictation() {
     fetchData();
   }, []);
 
-  const filtered = records.filter((r) => {
-    if (search && !r.studentName.includes(search)) return false;
-    if (scopeFilter !== 'all' && r.scopeType !== scopeFilter) return false;
-    if (accuracyFilter === 'high' && r.accuracy < 80) return false;
-    if (accuracyFilter === 'mid' && (r.accuracy < 60 || r.accuracy >= 80)) return false;
-    if (accuracyFilter === 'low' && r.accuracy >= 60) return false;
-    return true;
-  });
+  // 列表只由「已生效条件」+ 下拉条件派生（INV-3）；下拉条件保持实时生效（AC-12）
+  const filtered = useMemo(
+    () =>
+      records.filter((r) => {
+        if (query.applied && !r.studentName.includes(query.applied)) return false;
+        if (scopeFilter !== 'all' && r.scopeType !== scopeFilter) return false;
+        if (accuracyFilter === 'high' && r.accuracy < 80) return false;
+        if (accuracyFilter === 'mid' && (r.accuracy < 60 || r.accuracy >= 80))
+          return false;
+        if (accuracyFilter === 'low' && r.accuracy >= 60) return false;
+        return true;
+      }),
+    [records, query.applied, scopeFilter, accuracyFilter]
+  );
+
+  const hasCondition =
+    Boolean(query.applied) || scopeFilter !== 'all' || accuracyFilter !== 'all';
 
   // 统计
   const totalRecords = records.length;
@@ -189,49 +198,60 @@ export default function Dictation() {
 
       {/* 筛选栏 */}
       <Card style={{ marginBottom: 16 }}>
-        <Space wrap>
-          <Input
-            placeholder="搜索学生姓名"
-            prefix={<SearchOutlined />}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{ width: 200 }}
-            allowClear
-          />
-          <Select
-            value={scopeFilter}
-            onChange={setScopeFilter}
-            style={{ width: 120 }}
-            options={[
-              { label: '全部范围', value: 'all' },
-              { label: '全部词库', value: 'filter_all' },
-              { label: '单元', value: 'unit' },
-              { label: '课文', value: 'lesson' },
-            ]}
-            suffixIcon={<FilterOutlined />}
-          />
-          <Select
-            value={accuracyFilter}
-            onChange={setAccuracyFilter}
-            style={{ width: 140 }}
-            options={[
-              { label: '全部正确率', value: 'all' },
-              { label: '优秀 (>=80%)', value: 'high' },
-              { label: '一般 (60-79%)', value: 'mid' },
-              { label: '需关注 (<60%)', value: 'low' },
-            ]}
-          />
-        </Space>
+        <ConditionSearchBar
+          ariaLabel="条件查询"
+          placeholder="搜索学生姓名"
+          value={query.draft}
+          onChange={query.handleDraftChange}
+          onSearch={query.submit}
+          onClear={query.clear}
+          resultText={`共 ${filtered.length} 条记录`}
+          extra={
+            <>
+              <Select
+                value={scopeFilter}
+                onChange={setScopeFilter}
+                style={{ width: 120 }}
+                options={[
+                  { label: '全部范围', value: 'all' },
+                  { label: '全部词库', value: 'filter_all' },
+                  { label: '单元', value: 'unit' },
+                  { label: '课文', value: 'lesson' },
+                ]}
+                suffixIcon={<FilterOutlined />}
+              />
+              <Select
+                value={accuracyFilter}
+                onChange={setAccuracyFilter}
+                style={{ width: 140 }}
+                options={[
+                  { label: '全部正确率', value: 'all' },
+                  { label: '优秀 (>=80%)', value: 'high' },
+                  { label: '一般 (60-79%)', value: 'mid' },
+                  { label: '需关注 (<60%)', value: 'low' },
+                ]}
+              />
+            </>
+          }
+        />
       </Card>
 
-      {filtered.length === 0 && !search && scopeFilter === 'all' && accuracyFilter === 'all' ? (
-        <Empty description="暂无听写记录" />
+      {filtered.length === 0 ? (
+        <Empty description={hasCondition ? '未找到匹配的记录' : '暂无听写记录'} />
       ) : (
         <Table
           dataSource={filtered}
           columns={columns}
           rowKey="id"
-          pagination={{ pageSize: 10, showSizeChanger: true }}
+          pagination={{
+            current: query.pageNo,
+            pageSize: query.pageSize,
+            showSizeChanger: true,
+            showTotal: (total) => `共 ${total} 条`,
+          }}
+          onChange={(pagination) =>
+            query.handlePageChange(pagination.current ?? 1, pagination.pageSize)
+          }
           scroll={{ x: 800 }}
         />
       )}
