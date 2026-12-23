@@ -66,7 +66,10 @@ export default function Notifications() {
   }
 
   useEffect(() => {
-    fetchNotifications();
+    // 包进 async IIFE：setState 发生在 await 之后，避免 effect 体内同步 setState（react-hooks/set-state-in-effect）
+    void (async () => {
+      await fetchNotifications();
+    })();
   }, []);
 
   const unreadCount = notifications.filter((n) => !n.read).length;

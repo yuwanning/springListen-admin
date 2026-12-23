@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Table,
   Tag,
   Button,
   Space,
-  Input,
   Modal,
   InputNumber,
   message,
@@ -15,7 +14,6 @@ import {
   Empty,
 } from 'antd';
 import {
-  SearchOutlined,
   PlusOutlined,
   MinusOutlined,
   PhoneOutlined,
@@ -23,6 +21,8 @@ import {
 } from '@ant-design/icons';
 import { getAllStudents, adjustPoints, getPointLedgers } from '../api/auth';
 import type { Student, PointLedger } from '../api/types';
+import ConditionSearchBar from '../components/ConditionSearchBar';
+import { useConditionQuery } from '../hooks/useConditionQuery';
 import dayjs from 'dayjs';
 
 const { Text } = Typography;
@@ -30,7 +30,7 @@ const { Text } = Typography;
 export default function Students() {
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const query = useConditionQuery({ pageSize: 10 });
   const [adjustModal, setAdjustModal] = useState<{ visible: boolean; student: Student | null }>({
     visible: false,
     student: null,
@@ -58,12 +58,17 @@ export default function Students() {
     fetchStudents();
   }, []);
 
-  const filtered = students.filter(
-    (s) =>
-      s.name.includes(search) ||
-      s.phoneNumber.includes(search) ||
-      s.animal.includes(search)
-  );
+  // 列表只由「已生效条件」派生（INV-3）：输入框里未提交的内容不影响结果
+  const filtered = useMemo(() => {
+    const keyword = query.applied;
+    if (!keyword) return students; // 空条件 = 全集（INV-2 / INV-5）
+    return students.filter(
+      (s) =>
+        s.name.includes(keyword) ||
+        s.phoneNumber.includes(keyword) ||
+        s.animal.includes(keyword)
+    );
+  }, [students, query.applied]);
 
   const handleOpenAdjust = (student: Student) => {
     setAdjustModal({ visible: true, student });
@@ -210,29 +215,34 @@ export default function Students() {
   return (
     <div>
       <Card style={{ marginBottom: 16 }}>
-        <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-          <Input
-            placeholder="搜索学生姓名、手机号、灵兽"
-            prefix={<SearchOutlined />}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{ width: 300 }}
-            allowClear
-          />
-          <Space>
-            <Text type="secondary">共 {filtered.length} 名学生</Text>
-          </Space>
-        </Space>
+        <ConditionSearchBar
+          ariaLabel="条件查询"
+          placeholder="搜索学生姓名、手机号、灵兽"
+          value={query.draft}
+          onChange={query.handleDraftChange}
+          onSearch={query.submit}
+          onClear={query.clear}
+          resultText={`共 ${filtered.length} 名学生`}
+        />
       </Card>
 
-      {filtered.length === 0 && !search ? (
-        <Empty description="暂无学生数据" />
+      {filtered.length === 0 ? (
+        <Empty
+          description={query.applied ? '未找到匹配的学生' : '暂无学生数据'}
+        />
       ) : (
         <Table
           dataSource={filtered}
           columns={columns}
           rowKey="userId"
-          pagination={{ pageSize: 10 }}
+          pagination={{
+            current: query.pageNo,
+            pageSize: query.pageSize,
+            showTotal: (total) => `共 ${total} 条`,
+          }}
+          onChange={(pagination) =>
+            query.handlePageChange(pagination.current ?? 1, pagination.pageSize)
+          }
         />
       )}
 
